@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#111827">
+<title>Lifting Check-In</title>
+<style>
+  :root { --ink: #111827; --muted: #6b7280; --line: #e5e7eb; --ok: #15803d; --okbg: #dcfce7; --bad: #b91c1c; --badbg: #fee2e2; --warnbg: #fef3c7; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #f3f4f6; color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; -webkit-text-size-adjust: 100%; }
+  header { background: var(--ink); color: #fff; padding: calc(18px + env(safe-area-inset-top)) 20px 18px; text-align: center; }
+  header .team { font-size: 14px; letter-spacing: 2px; text-transform: uppercase; opacity: .8; }
+  header h1 { margin: 4px 0 0; font-size: 28px; font-weight: 900; letter-spacing: .5px; }
+  main { max-width: 440px; margin: 0 auto; padding: 18px 16px 40px; }
+  .card { background: #fff; border-radius: 16px; padding: 22px 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .card + .card { margin-top: 14px; }
+  h2 { font-size: 22px; margin: 0 0 8px; }
+  p { font-size: 16px; line-height: 1.45; margin: 0 0 12px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  label { display: block; font-weight: 700; font-size: 15px; margin: 6px 0 8px; }
+  input { width: 100%; font-size: 26px; padding: 14px 14px; border: 2px solid #d1d5db; border-radius: 12px;
+    text-align: center; letter-spacing: 2px; font-weight: 700; background: #fff; color: var(--ink); }
+  input:focus { outline: none; border-color: var(--ink); }
+  input.code { letter-spacing: 10px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  input.email { font-size: 18px; letter-spacing: 0; font-weight: 500; text-align: left; }
+  button { font: inherit; cursor: pointer; }
+  .btn { display: block; width: 100%; margin-top: 14px; padding: 18px; font-size: 20px; font-weight: 900; letter-spacing: 1px;
+    color: #fff; background: var(--ink); border: 0; border-radius: 14px; }
+  .btn.go { background: var(--ok); font-size: 24px; padding: 22px; }
+  .btn:disabled { opacity: .55; }
+  .link { background: none; border: 0; color: var(--muted); text-decoration: underline; font-size: 15px; padding: 10px 0 0; }
+  .msg { margin: 12px 0 0; padding: 12px 14px; border-radius: 10px; font-size: 16px; font-weight: 600; display: none; }
+  .msg.show { display: block; }
+  .msg.bad { background: var(--badbg); color: var(--bad); }
+  .msg.info { background: var(--warnbg); color: #92400e; }
+  .hi { font-size: 18px; margin-bottom: 4px; }
+  .who { font-size: 28px; font-weight: 900; margin: 0 0 14px; line-height: 1.15; }
+  .big-icon { font-size: 72px; line-height: 1; text-align: center; margin: 4px 0 10px; }
+  .center { text-align: center; }
+  .done { background: var(--okbg); }
+  .done h2 { color: var(--ok); font-size: 28px; }
+  .spinner { width: 42px; height: 42px; border: 4px solid var(--line); border-top-color: var(--ink); border-radius: 50%;
+    margin: 16px auto; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  footer { text-align: center; margin-top: 18px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div class="team" id="team">&nbsp;</div>
+  <h1>LIFTING CHECK-IN</h1>
+</header>
+
+<main>
+  <!-- Loading -->
+  <section class="card center" id="v-loading">
+    <div class="spinner" aria-hidden="true"></div>
+    <p class="muted">Loading…</p>
+  </section>
+
+  <!-- First time on this phone -->
+  <section class="card" id="v-setup" hidden>
+    <h2>Set up this phone</h2>
+    <p>First time only. Type your <b>6-digit player code</b>. It's in your email from the coaches, or ask a coach.</p>
+    <label for="code">Player code</label>
+    <input id="code" class="code" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="••••••">
+    <button class="btn" id="btn-register">SAVE</button>
+    <p class="msg" id="setup-msg"></p>
+    <button class="link" id="btn-forgot">Forgot your code?</button>
+    <div id="forgot" hidden>
+      <label for="email" style="margin-top:14px">Your email (the one the coaches have)</label>
+      <input id="email" class="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com">
+      <button class="btn" id="btn-resend">EMAIL ME MY CODE</button>
+      <p class="msg" id="forgot-msg"></p>
+    </div>
+  </section>
+
+  <!-- Check in -->
+  <section class="card" id="v-checkin" hidden>
+    <p class="hi">Hi 👋</p>
+    <p class="who" id="who"></p>
+    <div id="word-wrap">
+      <label for="word">Word on the whiteboard</label>
+      <input id="word" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="WORD">
+    </div>
+    <button class="btn go" id="btn-checkin">CHECK IN</button>
+    <p class="msg" id="checkin-msg"></p>
+  </section>
+
+  <!-- Done -->
+  <section class="card done center" id="v-done" hidden>
+    <div class="big-icon">✅</div>
+    <h2 id="done-title">You're checked in!</h2>
+    <p id="done-sub"></p>
+  </section>
+
+  <!-- Closed -->
+  <section class="card center" id="v-closed" hidden>
+    <div class="big-icon">⛔</div>
+    <h2>Check-in is closed</h2>
+    <p id="closed-msg"></p>
+  </section>
+
+  <!-- Error -->
+  <section class="card center" id="v-error" hidden>
+    <div class="big-icon">📶</div>
+    <h2>Can't reach check-in</h2>
+    <p id="error-msg"></p>
+    <button class="btn" id="btn-retry">TRY AGAIN</button>
+  </section>
+
+  <footer id="footer" hidden>
+    <p class="muted" id="footer-who"></p>
+    <button class="link" id="btn-switch">Not you? Set up this phone for a different player</button>
+  </footer>
+</main>
+
+<script>
+/* =====================================================================
+   PASTE YOUR WEB APP LINK BELOW (from Apps Script: Deploy → Manage
+   deployments). It looks like https://script.google.com/macros/s/…/exec
+   ===================================================================== */
+const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C5qqUNzqy5-asG8qWWkfQ_32hyE3b3Mp23y8SLFi3GxCcDg/exec';
+/* ===================================================================== */
+
+(function () {
+  'use strict';
+  const STORE_KEY = 'liftingCheckin.v1';
+  const $ = id => document.getElementById(id);
+  const views = ['loading', 'setup', 'checkin', 'done', 'closed', 'error'];
+  let state = load();
+  let lastLoad = 0;
+
+  if (!state.device) {
+    state.device = makeId();
+    save();
+  }
+
+  function load() {
+    try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; }
+  }
+  function save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* private mode */ }
+  }
+  function makeId() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    const a = new Uint8Array(16);
+    (window.crypto || window.msCrypto).getRandomValues(a);
+    return Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function show(name) {
+    views.forEach(v => { $('v-' + v).hidden = v !== name; });
+    const registered = !!state.code && name !== 'setup' && name !== 'loading';
+    $('footer').hidden = !registered;
+    if (registered) $('footer-who').textContent = 'This phone checks in: ' + (state.name || '');
+  }
+  function msg(id, text, kind) {
+    const el = $(id);
+    el.textContent = text || '';
+    el.className = 'msg' + (text ? ' show ' + (kind || 'bad') : '');
+  }
+  function busy(btn, on, label) {
+    btn.disabled = on;
+    if (on) { btn.dataset.label = btn.textContent; btn.textContent = label || 'One sec…'; }
+    else if (btn.dataset.label) btn.textContent = btn.dataset.label;
+  }
+
+  async function api(action, params) {
+    const url = new URL(API_URL);
+    url.searchParams.set('action', action);
+    Object.keys(params || {}).forEach(k => url.searchParams.set(k, params[k] == null ? '' : params[k]));
+    url.searchParams.set('_', Date.now());
+    const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow', cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }
+
+  function forget(note) {
+    delete state.code;
+    delete state.name;
+    save();
+    $('code').value = '';
+    msg('setup-msg', note || '', 'info');
+    show('setup');
+  }
+
+  function showDone(title, sub) {
+    $('done-title').textContent = title;
+    $('done-sub').textContent = sub || '';
+    show('done');
+  }
+
+  async function start() {
+    lastLoad = Date.now();
+    if (!/^https:\/\/script\.google\.com\//.test(API_URL)) {
+      $('error-msg').textContent = 'This page is not hooked up yet. A coach needs to paste the web app link into it (Setup Guide step 5).';
+      $('btn-retry').hidden = true;
+      show('error');
+      return;
+    }
+    show('loading');
+    try {
+      const r = await api('hello', { code: state.code || '' });
+      if (r.team) { $('team').textContent = r.team; document.title = r.team + ' – Lifting Check-In'; }
+      if (!r.player) {
+        if (state.code) forget('Your code on this phone stopped working. Type your code again.');
+        else show('setup');
+        return;
+      }
+      state.name = r.player.name;
+      save();
+      if (r.checkedInAt) { showDone('Already checked in', 'You checked in today at ' + r.checkedInAt + '. Go get better, ' + r.player.first + '!'); return; }
+      if (!r.open) { $('closed-msg').textContent = r.closedMessage || ''; show('closed'); return; }
+      $('who').textContent = r.player.name;
+      $('word-wrap').hidden = !r.wordRequired;
+      $('word').value = '';
+      msg('checkin-msg', '');
+      show('checkin');
+      if (r.wordRequired) setTimeout(() => $('word').focus(), 50);
+    } catch (e) {
+      $('error-msg').textContent = 'Check your signal or Wi-Fi and try again. Still stuck? Tell a coach. They can check you in.';
+      $('btn-retry').hidden = false;
+      show('error');
+    }
+  }
+
+  async function register() {
+    if ($('btn-register').disabled) return;
+    const code = $('code').value.replace(/\D/g, '');
+    if (code.length !== 6) { msg('setup-msg', 'Your code is 6 numbers.'); return; }
+    const btn = $('btn-register');
+    busy(btn, true, 'Checking…');
+    try {
+      const r = await api('register', { code: code });
+      if (r.ok) {
+        state.code = code;
+        state.name = r.name;
+        save();
+        msg('setup-msg', '');
+        await start();
+      } else {
+        msg('setup-msg', r.message || "That code didn't work.");
+      }
+    } catch (e) {
+      msg('setup-msg', "Couldn't connect. Check your signal and try again.");
+    } finally {
+      busy(btn, false);
+    }
+  }
+
+  async function checkIn() {
+    const btn = $('btn-checkin');
+    if (btn.disabled) return;
+    busy(btn, true, 'Checking in…');
+    msg('checkin-msg', '');
+    try {
+      const r = await api('checkin', { code: state.code, device: state.device, word: $('word').value });
+      if (r.ok) {
+        if (r.already) showDone('Already checked in', 'You checked in today at ' + r.time + '.');
+        else showDone("You're checked in!", (r.first ? r.first + ', ' : '') + 'checked in at ' + r.time + '. Go get better.');
+      } else if (r.error === 'badcode') {
+        forget(r.message);
+      } else if (r.error === 'closed') {
+        $('closed-msg').textContent = r.message || '';
+        show('closed');
+      } else {
+        msg('checkin-msg', r.message || 'That didn\'t work. Try again.');
+        if (r.error === 'word') { $('word').select(); }
+      }
+    } catch (e) {
+      msg('checkin-msg', "Couldn't connect. Check your signal and tap CHECK IN again.");
+    } finally {
+      busy(btn, false);
+    }
+  }
+
+  async function resend() {
+    const email = $('email').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg('forgot-msg', 'Type your full email address.'); return; }
+    const btn = $('btn-resend');
+    busy(btn, true, 'Sending…');
+    try {
+      const r = await api('resend', { email: email });
+      msg('forgot-msg', r.message || 'Check your email.', r.ok ? 'info' : 'bad');
+    } catch (e) {
+      msg('forgot-msg', "Couldn't connect. Try again, or ask a coach for your code.");
+    } finally {
+      busy(btn, false);
+    }
+  }
+
+  $('btn-register').addEventListener('click', register);
+  $('code').addEventListener('keydown', e => { if (e.key === 'Enter') register(); });
+  $('code').addEventListener('input', e => {
+    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+    if (e.target.value.length === 6) register();
+  });
+  $('btn-checkin').addEventListener('click', checkIn);
+  $('word').addEventListener('keydown', e => { if (e.key === 'Enter') checkIn(); });
+  $('btn-forgot').addEventListener('click', () => { $('forgot').hidden = false; $('email').focus(); });
+  $('btn-resend').addEventListener('click', resend);
+  $('btn-retry').addEventListener('click', start);
+  $('btn-switch').addEventListener('click', () => {
+    if (confirm('Set up this phone for a different player?\n\nA phone can only check in ONE player per day.')) forget('');
+  });
+  // Coming back to an old tab (e.g. yesterday's) → reload fresh.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && Date.now() - lastLoad > 5 * 60 * 1000) start();
+  });
+  window.addEventListener('pageshow', e => { if (e.persisted) start(); });
+
+  start();
+})();
+</script>
+</body>
+</html>
