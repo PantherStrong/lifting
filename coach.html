@@ -62,6 +62,11 @@
   .wordbox em { flex: 0 0 auto; font-style: normal; font-size: 13px; padding: 5px 10px; border-radius: 999px;
     color: var(--muted); border: 1px solid var(--line); text-align: center; }
   .wordbox em.open { color: var(--ok); border-color: var(--okline); background: var(--okbg); }
+  .formbtn { display: block; margin-top: 8px; padding: 14px 16px; border-radius: 14px; text-align: center; text-decoration: none;
+    font-size: 17px; font-weight: 900; letter-spacing: .5px; color: #fff; border: 1px solid rgba(255, 255, 255, .14);
+    background: linear-gradient(180deg, #a443dc 0%, #7a2fae 100%); box-shadow: 0 8px 22px rgba(164, 67, 220, .30); }
+  .formbtn:active { transform: translateY(1px); }
+  .formnote { margin: 5px 2px 0; font-size: 13px; color: var(--muted); text-align: center; }
   .stale { margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--warnbg); color: var(--warn); font-size: 14px; }
 
   /* Tabs */
@@ -174,6 +179,10 @@
       <div class="stat" id="stat-flag"><b id="s-flagged">–</b><span>Flagged</span></div>
     </div>
     <div class="wordbox" id="wordbox"><div><span>Today's word</span><b id="s-word"></b></div><em id="s-open"></em></div>
+    <div id="formwrap" hidden>
+      <a class="formbtn" id="formbtn" target="_blank" rel="noopener noreferrer">✅ Check in a player (no phone)</a>
+      <p class="formnote">Opens the Coach Check-In form. You'll need the Coach PIN (it's in the morning word email, or ask the head coach).</p>
+    </div>
     <p class="stale" id="stale" hidden></p>
 
     <nav class="tabs" id="tabs" role="tablist">
@@ -361,6 +370,9 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     $('s-open').textContent = s.open ? 'Check-in OPEN now' : 'Check-in closed now';
     $('s-open').className = s.open ? 'open' : '';
     $('updated').textContent = 'Updated ' + s.updated + ' · ' + s.today;
+    const formUrl = /^https:\/\/\S+$/.test(s.coachFormUrl || '') ? s.coachFormUrl : '';
+    $('formwrap').hidden = !formUrl;
+    if (formUrl) $('formbtn').href = formUrl;
     renderChips();
     renderAttendance();
     renderFlags();
