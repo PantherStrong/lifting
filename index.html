@@ -81,9 +81,9 @@
   <!-- First time on this phone -->
   <section class="card" id="v-setup" hidden>
     <h2>Set up this phone</h2>
-    <p>First time only. Type your <b>6-digit player code</b>. It's in your email from the coaches, or ask a coach.</p>
+    <p>First time only. Type your <b>4-digit player code</b>. It's in your email from the coaches, or ask a coach.</p>
     <label for="code">Player code</label>
-    <input id="code" class="code" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="••••••">
+    <input id="code" class="code" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code" placeholder="••••">
     <button class="btn" id="btn-register">SAVE</button>
     <p class="msg" id="setup-msg"></p>
     <button class="link" id="btn-forgot">Forgot your code?</button>
@@ -147,6 +147,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
 (function () {
   'use strict';
   const STORE_KEY = 'liftingCheckin.v1';
+  const CODE_LEN = 4;   // digits in a player code (must match CODE_LENGTH in Code.gs)
   const $ = id => document.getElementById(id);
   const views = ['loading', 'setup', 'checkin', 'done', 'closed', 'error'];
   let state = load();
@@ -222,8 +223,14 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     }
     show('loading');
     try {
-      const r = await api('hello', { code: state.code || '' });
+      const r = await api('hello', { code: state.code || '', device: state.device });
       if (r.team) { $('team').textContent = r.team; document.title = r.team + ' – Lifting Check-In'; }
+      if (r.busy) {
+        $('error-msg').textContent = r.message || 'Too many wrong player codes were just tried. Wait 10 minutes and try again, or tell a coach.';
+        $('btn-retry').hidden = false;
+        show('error');
+        return;
+      }
       if (!r.player) {
         if (state.code) forget('Your code on this phone stopped working. Type your code again.');
         else show('setup');
@@ -249,11 +256,11 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
   async function register() {
     if ($('btn-register').disabled) return;
     const code = $('code').value.replace(/\D/g, '');
-    if (code.length !== 6) { msg('setup-msg', 'Your code is 6 numbers.'); return; }
+    if (code.length !== CODE_LEN) { msg('setup-msg', 'Your code is ' + CODE_LEN + ' numbers.'); return; }
     const btn = $('btn-register');
     busy(btn, true, 'Checking…');
     try {
-      const r = await api('register', { code: code });
+      const r = await api('register', { code: code, device: state.device });
       if (r.ok) {
         state.code = code;
         state.name = r.name;
@@ -314,8 +321,8 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
   $('btn-register').addEventListener('click', register);
   $('code').addEventListener('keydown', e => { if (e.key === 'Enter') register(); });
   $('code').addEventListener('input', e => {
-    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
-    if (e.target.value.length === 6) register();
+    e.target.value = e.target.value.replace(/\D/g, '').slice(0, CODE_LEN);
+    if (e.target.value.length === CODE_LEN) register();
   });
   $('btn-checkin').addEventListener('click', checkIn);
   $('word').addEventListener('keydown', e => { if (e.key === 'Enter') checkIn(); });
