@@ -338,7 +338,10 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     return td;
   }
   const posLine = (pos, gr) => [pos, gr ? 'Gr ' + gr : ''].filter(Boolean).join(' · ');
-  const matches = r => (!filter.group || r[0] === filter.group) &&
+  // Pos is "RB / LB" (offense / defense) or one position. " / " splits them, so "K/P" stays whole.
+  const posList = pos => String(pos || '').split(' / ').map(x => x.trim()).filter(Boolean);
+  const groupOf = pos => posList(pos)[0] || 'Other'; // grouped by offense position (or defense if no offense)
+  const matches = r => (!filter.group || posList(r[0]).indexOf(filter.group) >= 0) &&
     (!filter.q || String(r[1]).toLowerCase().indexOf(filter.q) >= 0);
   function headRow(table, labels, classes) {
     const thead = el('thead');
@@ -383,8 +386,12 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
   }
 
   function renderChips() {
+    // One button per position, offense and defense: LB shows every linebacker, two-way or not.
     const groups = [];
-    data.attendance.rows.forEach(r => { if (r[0] && groups.indexOf(r[0]) < 0) groups.push(r[0]); });
+    data.attendance.rows.forEach(r => posList(r[0]).forEach(p => { if (groups.indexOf(p) < 0) groups.push(p); }));
+    const order = data.summary.posOrder || [];
+    const rank = p => (order.indexOf(p) >= 0 ? order.indexOf(p) : p === 'Other' ? 1e4 : 1e3);
+    groups.sort((a, b) => rank(a) - rank(b));
     if (filter.group && groups.indexOf(filter.group) < 0) filter.group = '';
     const box = $('chips');
     clear(box);
@@ -408,8 +415,8 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     let shown = 0;
     a.rows.forEach(r => {
       if (!matches(r)) return;
-      if (!filter.q && !filter.group && r[0] !== group) {
-        group = r[0];
+      if (!filter.q && !filter.group && groupOf(r[0]) !== group) {
+        group = groupOf(r[0]);
         const gr = el('tr', 'grp');
         const td = el('td', '', group || 'Other');
         td.colSpan = span;
