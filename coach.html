@@ -136,6 +136,57 @@
     .stat b { font-size: 22px; }
     .stat span { font-size: 11px; }
   }
+
+  /* Tap a player's name: his card */
+  .pname { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit;
+    text-align: left; cursor: pointer; -webkit-tap-highlight-color: rgba(197, 72, 234, .25); }
+  .pname.inl { display: inline; width: auto; }
+  td.name b.tap, .flag .fname.tap, .board .who .tap { color: #f3dcff; text-decoration: underline;
+    text-decoration-color: rgba(197, 72, 234, .7); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+  button.pname.flag { padding: 12px 14px; margin: 0 0 8px; background: var(--card); border: 1px solid var(--badline); border-radius: 14px; }
+  body.noscroll { overflow: hidden; }
+  .pc-back { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center;
+    background: rgba(0, 0, 0, .74); }
+  .pc { width: 100%; max-width: 560px; max-height: calc(100% - 24px - env(safe-area-inset-top)); display: flex; flex-direction: column;
+    background: var(--card); border: 1px solid var(--line); border-bottom: 0; border-radius: 18px 18px 0 0;
+    box-shadow: 0 -10px 40px rgba(122, 47, 174, .35); }
+  @media (min-width: 640px) {
+    .pc-back { align-items: center; }
+    .pc { max-height: 88vh; border-bottom: 1px solid var(--line); border-radius: 18px; }
+  }
+  .pc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 16px 12px;
+    border-bottom: 1px solid #2a1640; }
+  .pc-head h2 { margin: 0; font-size: 22px; line-height: 1.2; }
+  .pc-head .muted { margin-top: 3px; }
+  .pc-x { flex: 0 0 auto; width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line); background: var(--card2);
+    color: #fff; font-size: 18px; line-height: 1; }
+  .pc-body { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+    padding: 12px 16px calc(22px + env(safe-area-inset-bottom)); }
+  .pc-body h3 { margin: 18px 2px 6px; font-size: 13px; letter-spacing: 1.5px; text-transform: uppercase; color: #d8b4fe; }
+  .pc-flag { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--badbg); border: 1px solid var(--badline);
+    color: var(--bad); font-weight: 800; font-size: 15px; }
+  .pc-stats .stat { background: var(--card2); }
+  .pc-stats .stat b.good { color: var(--ok); }
+  .pc-stats .stat b.warn { color: var(--warn); }
+  .pc-stats .stat b.bad { color: var(--bad); }
+  .pc-stats .stat b.small { font-size: 15px; line-height: 1.75; }
+  .pc-note { margin: 0 2px 8px; }
+  .hist { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .hist li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 9px 12px;
+    border-bottom: 1px solid #2a1640; font-size: 15px; }
+  .hist li:last-child { border-bottom: 0; }
+  .hist li.mo { background: var(--card2); color: #d8b4fe; font-size: 12px; font-weight: 900; letter-spacing: 1.5px;
+    text-transform: uppercase; padding: 6px 12px; }
+  .hist .when { color: #fff; }
+  .hist .how { font-weight: 800; text-align: right; }
+  .hist .how.coach { color: #86efac; }
+  .mxl li { display: grid; grid-template-columns: 1fr 64px 64px; gap: 8px; }
+  .mxl li.hd { background: var(--card2); color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .5px; padding: 6px 12px; }
+  .mxl .val, .mxl .chg { text-align: right; }
+  .mxl .val { font-weight: 900; color: #fff; }
+  .mxl li.total { background: rgba(197, 72, 234, .08); }
+  .mxl li.total .when { font-weight: 900; }
+  .pc-club { margin: 8px 2px 0; color: var(--warn); font-weight: 800; }
 </style>
 </head>
 <body>
@@ -200,7 +251,7 @@
 
     <section class="panel" id="p-attendance">
       <div class="tablewrap"><table id="t-att"></table></div>
-      <p class="muted legend">✔ = there · = missed (most recent session first). Blank = before that player's "Counts From" date.</p>
+      <p class="muted legend">Tap a name to see that player's card: every session, and his maxes. ✔ = there · = missed (most recent session first). Blank = before that player's "Counts From" date.</p>
     </section>
 
     <section class="panel" id="p-flags" hidden>
@@ -229,6 +280,16 @@
     <p class="center"><button class="link" id="btn-forget">Remove the dashboard from this phone</button></p>
   </div>
 </main>
+
+<div class="pc-back" id="pcard" hidden role="dialog" aria-modal="true" aria-labelledby="pc-name">
+  <div class="pc">
+    <div class="pc-head">
+      <div><h2 id="pc-name"></h2><div class="muted" id="pc-sub"></div></div>
+      <button class="pc-x" id="pc-close" type="button" aria-label="Close">✕</button>
+    </div>
+    <div class="pc-body" id="pc-body"></div>
+  </div>
+</div>
 
 <script>
 /* =====================================================================
@@ -266,7 +327,10 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     if (location.hash && history.replaceState) history.replaceState(null, '', location.pathname + location.search);
   }
 
-  function show(name) { VIEWS.forEach(v => { $('v-' + v).hidden = v !== name; }); }
+  function show(name) {
+    VIEWS.forEach(v => { $('v-' + v).hidden = v !== name; });
+    if (name !== 'dash' && card.name) closePlayer();
+  }
 
   // Everything goes in as text (never HTML), so nothing in the sheet can break the page.
   function el(tag, cls, text) {
@@ -331,10 +395,19 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     if (n >= 90) return 'good';
     return n >= data.summary.flagPct ? 'warn' : 'bad';
   }
+  // A player's name is a button: it opens his card.
+  function playerButton(name, cls) {
+    const b = el('button', 'pname' + (cls ? ' ' + cls : ''));
+    b.type = 'button';
+    b.addEventListener('click', () => openPlayer(name, b));
+    return b;
+  }
   function nameCell(name, sub) {
     const td = el('td', 'name');
-    td.appendChild(el('b', '', name));
-    if (sub) td.appendChild(el('small', '', sub));
+    const b = playerButton(name);
+    b.appendChild(el('b', 'tap', name));
+    if (sub) b.appendChild(el('small', '', sub));
+    td.appendChild(b);
     return td;
   }
   const posLine = (pos, gr) => [pos, gr ? 'Gr ' + gr : ''].filter(Boolean).join(' · ');
@@ -385,6 +458,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     renderBoards();
     renderSessions();
     showTab();
+    if (card.name) renderPlayer(true); // keep an open card up to date
   }
 
   function renderChips() {
@@ -442,8 +516,8 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     $('flag-rule').textContent = f.rule || '';
     if (!f.rows.length) { list.appendChild(el('p', 'card empty', f.empty || 'Nobody flagged right now 👍')); return; }
     f.rows.forEach(r => {
-      const c = el('div', 'flag');
-      c.appendChild(el('div', 'fname', r[1]));
+      const c = playerButton(r[1], 'flag');
+      c.appendChild(el('div', 'fname tap', r[1]));
       c.appendChild(el('div', 'fsub', posLine(r[0], r[2])));
       c.appendChild(el('div', 'fwhy', r[8]));
       const last = r[6] && r[6] !== '—' ? 'last in ' + r[6] : 'never checked in';
@@ -495,7 +569,10 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
         b.rows.forEach(r => {
           const li = el('li');
           li.appendChild(el('span', 'rank', r[0]));
-          const who = el('span', 'who', r[1]);
+          const who = el('span', 'who');
+          const nb = playerButton(r[1], 'inl');
+          nb.appendChild(el('span', 'tap', r[1]));
+          who.appendChild(nb);
           if (r[2]) who.appendChild(el('small', '', r[2]));
           li.appendChild(who);
           li.appendChild(el('span', 'val', r[3] + (r[4] ? ' ' + r[4] : '')));
@@ -525,6 +602,166 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     t.appendChild(tbody);
   }
 
+  /* ---------------------------- player card ---------------------------- */
+  const card = { name: '', opener: null, pushed: false };
+  const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  // 'yyyy-mm-dd' → a date at noon UTC, read back with getUTC… so the phone's time zone can't shift the day
+  const keyDate = k => { const p = String(k).split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2], 12)); };
+  const dayLabel = k => { const d = keyDate(k); return DOW[d.getUTCDay()] + ' ' + MON[d.getUTCMonth()] + ' ' + d.getUTCDate(); };
+
+  function openPlayer(name, opener) {
+    card.name = name;
+    card.opener = opener || null;
+    renderPlayer(false);
+    if (!card.name) return;
+    $('pcard').hidden = false;
+    document.body.classList.add('noscroll');
+    // The phone's Back button closes the card instead of leaving the page.
+    if (!card.pushed && history.pushState) { try { history.pushState({ pcard: 1 }, ''); card.pushed = true; } catch (e) { /* fine */ } }
+    try { $('pc-close').focus({ preventScroll: true }); } catch (e) { /* old phone */ }
+  }
+  function hidePlayer() {
+    card.name = '';
+    if ($('pcard').hidden) return;
+    $('pcard').hidden = true;
+    document.body.classList.remove('noscroll');
+    if (card.opener && document.body.contains(card.opener)) { try { card.opener.focus({ preventScroll: true }); } catch (e) { /* fine */ } }
+    card.opener = null;
+  }
+  function closePlayer() {
+    if (card.pushed) { card.pushed = false; history.back(); }
+    hidePlayer();
+  }
+  function statBox(value, label, cls) {
+    const d = el('div', 'stat');
+    d.appendChild(el('b', cls || '', value));
+    d.appendChild(el('span', '', label));
+    return d;
+  }
+
+  function renderPlayer(keepScroll) {
+    if (!card.name || !data) return;
+    const name = card.name;
+    const find = rows => (rows || []).filter(r => r[1] === name)[0];
+    const a = find(data.attendance.rows);
+    const m = find(data.maxes.rows);
+    if (!a && !m) { closePlayer(); return; } // not on the active roster any more
+    const f = find(data.flags.rows);
+    const base = a || m;
+    $('pc-name').textContent = name;
+    $('pc-sub').textContent = posLine(base[0] && base[0] !== 'Other' ? base[0] : '', base[2]);
+    const body = $('pc-body');
+    const top = keepScroll ? body.scrollTop : 0;
+    clear(body);
+    if (f && f[8]) body.appendChild(el('p', 'pc-flag', '⚠ ' + f[8]));
+    if (a) {
+      const stats = el('div', 'stats pc-stats');
+      stats.appendChild(statBox(a[5] || '—', 'Attendance', pctClass(a[5])));
+      stats.appendChild(statBox(a[4] ? a[3] + '/' + a[4] : '—', 'Sessions'));
+      const miss = num(a[7]);
+      stats.appendChild(statBox(a[7] || '0', 'Missed in a row', miss !== null && miss >= data.summary.flagMissed && num(a[4]) > 0 ? 'bad' : ''));
+      stats.appendChild(statBox(a[6] || '—', 'Last in', 'small'));
+      body.appendChild(stats);
+      body.appendChild(el('h3', '', 'Every session'));
+      body.appendChild(historyList(name, a));
+    }
+    body.appendChild(el('h3', '', 'Maxes'));
+    body.appendChild(maxesList(m));
+    body.scrollTop = top;
+  }
+
+  // Every session that counts for him, newest first: ✔ how he checked in (and when), or ✗ missed.
+  function historyList(name, a) {
+    const wrap = el('div');
+    const h = data.history;
+    const mine = h && h.players && h.players[name];
+    if (!mine || !Array.isArray(mine.marks) || !Array.isArray(h.days)) return lastTen(wrap, a);
+    if (mine.since) wrap.appendChild(el('p', 'muted pc-note', 'Counts from ' + dayLabel(mine.since) + '. Sessions before that don\'t count.'));
+    if (!mine.marks.length) { wrap.appendChild(el('p', 'muted pc-note', 'No sessions yet.')); return wrap; }
+    const ul = el('ul', 'hist');
+    let month = '';
+    mine.marks.forEach((mk, i) => {
+      const k = h.days[i];
+      if (!k) return;
+      const d = keyDate(k);
+      const mo = MONTH[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
+      if (mo !== month) { ul.appendChild(el('li', 'mo', mo)); month = mo; }
+      const li = el('li');
+      li.appendChild(el('span', 'when', dayLabel(k)));
+      const mark = String(mk || '');
+      const time = mark.slice(1);
+      let text = '✗ Missed';
+      let cls = 'bad';
+      if (mark.charAt(0) === 'P') { text = '✔ Phone' + (time ? ' · ' + time : ''); cls = 'good'; }
+      else if (mark) { text = '✔ Coach' + (time ? ' · ' + time : ' · added later'); cls = 'good coach'; }
+      li.appendChild(el('span', 'how ' + cls, text));
+      ul.appendChild(li);
+    });
+    wrap.appendChild(ul);
+    return wrap;
+  }
+
+  // Before the Apps Script is updated there's no history: show the last-10 grid's ✔ and ·.
+  function lastTen(wrap, a) {
+    const dates = data.attendance.headers.slice(8);
+    const ul = el('ul', 'hist');
+    let n = 0;
+    dates.forEach((d, i) => {
+      const v = a[8 + i] || '';
+      if (v !== '✔' && v !== '·') return; // blank = before his Counts From date
+      const li = el('li');
+      li.appendChild(el('span', 'when', d));
+      li.appendChild(el('span', 'how ' + (v === '✔' ? 'good' : 'bad'), v === '✔' ? '✔ There' : '✗ Missed'));
+      ul.appendChild(li);
+      n++;
+    });
+    if (n) wrap.appendChild(ul);
+    wrap.appendChild(el('p', 'muted pc-note', n ? 'The last ' + n + ' sessions. Every session (with phone or coach, and the time) shows here once the head coach updates the Apps Script.' : 'No sessions yet.'));
+    return wrap;
+  }
+
+  // Best estimated 1-rep max for each lift, +/− since his first test, and his club total.
+  function maxesList(m) {
+    const H = data.maxes.headers || [];
+    const lifts = [];
+    H.forEach((h, i) => {
+      if (i >= 3 && h && !/ \+\/-$/.test(h) && h !== 'Club Total' && !/ lb Club$/.test(h)) lifts.push(i);
+    });
+    if (!m || !lifts.some(i => m[i])) return el('p', 'muted pc-note', 'No lifts entered yet.');
+    const wrap = el('div');
+    const ul = el('ul', 'hist mxl');
+    const hd = el('li', 'hd');
+    ['Lift', 'Best', '+/−'].forEach((t, i) => hd.appendChild(el('span', i ? 'chg' : '', t)));
+    ul.appendChild(hd);
+    lifts.forEach(i => {
+      const li = el('li');
+      li.appendChild(el('span', 'when', H[i]));
+      li.appendChild(el('span', 'val', m[i] || '–'));
+      const gi = H.indexOf(H[i] + ' +/-');
+      const g = gi >= 0 ? m[gi] || '' : '';
+      const gn = num(g);
+      li.appendChild(el('span', 'chg ' + (gn !== null && gn > 0 ? 'gain' : 'muted'), g ? (gn > 0 ? '+' + g : g) : ''));
+      ul.appendChild(li);
+    });
+    const ti = H.indexOf('Club Total');
+    let badge = '';
+    if (ti >= 0) {
+      const bi = H.findIndex(h => / lb Club$/.test(h));
+      badge = bi >= 0 && m[bi] ? H[bi] : '';
+      const li = el('li', 'total');
+      li.appendChild(el('span', 'when', 'Club Total'));
+      li.appendChild(el('span', 'val', m[ti] || '–'));
+      li.appendChild(el('span', 'chg', badge ? '🏆' : ''));
+      ul.appendChild(li);
+    }
+    wrap.appendChild(ul);
+    if (badge) wrap.appendChild(el('p', 'pc-club', '🏆 ' + badge + ' member'));
+    wrap.appendChild(el('p', 'muted legend', 'Best = best estimated 1-rep max. +/− = best minus his first test.'));
+    return wrap;
+  }
+
   function showTab() {
     const tab = TABS.indexOf(state.tab) >= 0 ? state.tab : 'attendance';
     TABS.forEach(name => { $('p-' + name).hidden = name !== tab; });
@@ -544,6 +781,10 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     filter.q = $('search').value.trim().toLowerCase();
     if (data) { renderAttendance(); renderMaxes(); }
   });
+  $('pc-close').addEventListener('click', closePlayer);
+  $('pcard').addEventListener('click', e => { if (e.target === $('pcard')) closePlayer(); }); // tap outside the card
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && card.name) closePlayer(); });
+  window.addEventListener('popstate', () => { if (card.pushed) { card.pushed = false; hidePlayer(); } });
   $('btn-refresh').addEventListener('click', () => refresh(true));
   $('btn-retry').addEventListener('click', () => refresh(true));
   $('btn-forget').addEventListener('click', () => {
