@@ -67,6 +67,7 @@
     background: linear-gradient(180deg, #a443dc 0%, #7a2fae 100%); box-shadow: 0 8px 22px rgba(164, 67, 220, .30); }
   .formbtn:active { transform: translateY(1px); }
   button.formbtn { width: 100%; cursor: pointer; font-family: inherit; }
+  .formbtn.alt { margin-top: 10px; background: var(--card2); border: 1px solid var(--bright); box-shadow: none; }
   .formnote { margin: 5px 2px 0; font-size: 13px; color: var(--muted); text-align: center; }
   .stale { margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--warnbg); color: var(--warn); font-size: 14px; }
 
@@ -260,6 +261,8 @@
       <button class="formbtn" id="cibtn" type="button">✅ Check in a player (no phone)</button>
       <a class="formbtn" id="formbtn" target="_blank" rel="noopener noreferrer" hidden>✅ Check in a player (no phone)</a>
       <p class="formnote" id="formnote"></p>
+      <a class="formbtn alt" id="liftbtn" target="_blank" rel="noopener noreferrer" hidden>🏋️ Enter a lift</a>
+      <p class="formnote" id="liftnote" hidden>Opens the Lift / Max Entry form. Type the Coach PIN (in the morning word email) so the lift counts as coach-verified.</p>
     </div>
     <p class="stale" id="stale" hidden></p>
 
@@ -496,7 +499,11 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     // "Check in a player" is built in (no PIN). Only an Apps Script from before that still sends the old form link.
     const canCI = !!s.canCheckIn;
     const formUrl = !canCI && /^https:\/\/\S+$/.test(s.coachFormUrl || '') ? s.coachFormUrl : '';
-    $('formwrap').hidden = !canCI && !formUrl;
+    const liftUrl = /^https:\/\/\S+$/.test(s.liftFormUrl || '') ? s.liftFormUrl : '';
+    $('formwrap').hidden = !canCI && !formUrl && !liftUrl;
+    $('liftbtn').hidden = !liftUrl;
+    $('liftnote').hidden = !liftUrl;
+    if (liftUrl) $('liftbtn').href = liftUrl;
     $('cibtn').hidden = !canCI;
     $('formbtn').hidden = !formUrl;
     if (formUrl) $('formbtn').href = formUrl;
