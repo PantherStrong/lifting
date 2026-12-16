@@ -66,6 +66,7 @@
     font-size: 17px; font-weight: 900; letter-spacing: .5px; color: #fff; border: 1px solid rgba(255, 255, 255, .14);
     background: linear-gradient(180deg, #a443dc 0%, #7a2fae 100%); box-shadow: 0 8px 22px rgba(164, 67, 220, .30); }
   .formbtn:active { transform: translateY(1px); }
+  button.formbtn { width: 100%; cursor: pointer; font-family: inherit; }
   .formnote { margin: 5px 2px 0; font-size: 13px; color: var(--muted); text-align: center; }
   .stale { margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--warnbg); color: var(--warn); font-size: 14px; }
 
@@ -187,6 +188,31 @@
   .mxl li.total { background: rgba(197, 72, 234, .08); }
   .mxl li.total .when { font-weight: 900; }
   .pc-club { margin: 8px 2px 0; color: var(--warn); font-weight: 800; }
+
+  /* Check in a player (no phone) */
+  .ci-date { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .ci-date label { font-weight: 800; color: #e9ddf6; }
+  .ci-date input { font: inherit; font-size: 16px; padding: 9px 12px; border: 1px solid #4a2a68; border-radius: 12px;
+    background: #0b0512; color: #fff; color-scheme: dark; }
+  .ci-search { width: 100%; font-size: 16px; padding: 11px 14px; border: 1px solid #4a2a68; border-radius: 12px; background: #0b0512; color: #fff; }
+  .ci-search::placeholder { color: #6e5a87; }
+  .ci-search:focus, .ci-date input:focus { outline: none; border-color: var(--bright); }
+  .ci-list { margin-top: 8px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .ci-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid #2a1640; cursor: pointer;
+    -webkit-tap-highlight-color: rgba(197, 72, 234, .2); }
+  .ci-row:last-child { border-bottom: 0; }
+  .ci-row input { flex: 0 0 auto; width: 22px; height: 22px; margin: 0; accent-color: var(--bright); }
+  .ci-row.on { background: rgba(197, 72, 234, .14); }
+  .ci-row.done { cursor: default; opacity: .6; }
+  .ci-name { flex: 1; min-width: 0; }
+  .ci-name b { display: block; color: #fff; font-size: 16px; }
+  .ci-name small { color: var(--muted); font-size: 12px; }
+  .ci-tag { flex: 0 0 auto; color: var(--ok); font-weight: 800; font-size: 13px; }
+  .ci-foot { padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid #2a1640; }
+  .ci-foot .btn { display: block; width: 100%; margin-top: 0; }
+  .ci-msg { margin: 0 0 8px; font-size: 15px; font-weight: 800; color: #e9ddf6; }
+  .ci-msg.ok { color: var(--ok); }
+  .ci-msg.bad { color: var(--bad); }
 </style>
 </head>
 <body>
@@ -231,8 +257,9 @@
     </div>
     <div class="wordbox" id="wordbox"><div><span>Today's word</span><b id="s-word"></b></div><em id="s-open"></em></div>
     <div id="formwrap" hidden>
-      <a class="formbtn" id="formbtn" target="_blank" rel="noopener noreferrer">✅ Check in a player (no phone)</a>
-      <p class="formnote">Opens the Coach Check-In form. You'll need the Coach PIN (it's in the morning word email, or ask the head coach).</p>
+      <button class="formbtn" id="cibtn" type="button">✅ Check in a player (no phone)</button>
+      <a class="formbtn" id="formbtn" target="_blank" rel="noopener noreferrer" hidden>✅ Check in a player (no phone)</a>
+      <p class="formnote" id="formnote"></p>
     </div>
     <p class="stale" id="stale" hidden></p>
 
@@ -291,6 +318,24 @@
   </div>
 </div>
 
+<div class="pc-back" id="cipanel" hidden role="dialog" aria-modal="true" aria-labelledby="ci-title">
+  <div class="pc">
+    <div class="pc-head">
+      <div><h2 id="ci-title">Check in players</h2><div class="muted">Players who are here but can't check in on their own phone.</div></div>
+      <button class="pc-x" type="button" aria-label="Close">✕</button>
+    </div>
+    <div class="pc-body" id="ci-body">
+      <div class="ci-date"><label for="ci-date">Day</label><input type="date" id="ci-date"><span class="muted" id="ci-datenote"></span></div>
+      <input id="ci-search" class="ci-search" type="search" placeholder="Search players" autocomplete="off" autocorrect="off" spellcheck="false">
+      <div class="ci-list" id="ci-list"></div>
+    </div>
+    <div class="ci-foot">
+      <p class="ci-msg" id="ci-msg" hidden></p>
+      <button class="btn" id="ci-go" type="button" disabled>PICK PLAYERS TO CHECK IN</button>
+    </div>
+  </div>
+</div>
+
 <script>
 /* =====================================================================
    SAME WEB APP LINK AS index.html (Apps Script: Deploy → Manage
@@ -329,7 +374,14 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
 
   function show(name) {
     VIEWS.forEach(v => { $('v-' + v).hidden = v !== name; });
-    if (name !== 'dash' && card.name) closePlayer();
+    if (name !== 'dash' && modal.id) closeModal();
+  }
+  function linkTurnedOff(message) {
+    delete state.key;
+    save();
+    data = null;
+    $('badkey-msg').textContent = message || 'This dashboard link was turned off. Ask the head coach to email you a new one.';
+    show('badkey');
   }
 
   // Everything goes in as text (never HTML), so nothing in the sheet can break the page.
@@ -359,14 +411,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     $('btn-refresh').disabled = true;
     try {
       const r = await api('coach', { key: state.key, fresh: fresh ? '1' : '' });
-      if (r && r.error === 'badkey') {
-        delete state.key;
-        save();
-        data = null;
-        $('badkey-msg').textContent = r.message || 'This dashboard link was turned off. Ask the head coach to email you a new one.';
-        show('badkey');
-        return;
-      }
+      if (r && r.error === 'badkey') { linkTurnedOff(r.message); return; }
       if (!r || !r.ok || !r.summary) throw new Error((r && r.message) || 'Bad answer');
       data = r;
       lastLoad = Date.now();
@@ -448,9 +493,15 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     $('s-open').textContent = s.open ? 'Check-in OPEN now' : 'Check-in closed now';
     $('s-open').className = s.open ? 'open' : '';
     $('updated').textContent = 'Updated ' + s.updated + ' · ' + s.today;
-    const formUrl = /^https:\/\/\S+$/.test(s.coachFormUrl || '') ? s.coachFormUrl : '';
-    $('formwrap').hidden = !formUrl;
+    // "Check in a player" is built in (no PIN). Only an Apps Script from before that still sends the old form link.
+    const canCI = !!s.canCheckIn;
+    const formUrl = !canCI && /^https:\/\/\S+$/.test(s.coachFormUrl || '') ? s.coachFormUrl : '';
+    $('formwrap').hidden = !canCI && !formUrl;
+    $('cibtn').hidden = !canCI;
+    $('formbtn').hidden = !formUrl;
     if (formUrl) $('formbtn').href = formUrl;
+    $('formnote').textContent = canCI ? "For players who are here but can't check in on their own phone."
+      : "Opens the Coach Check-In form. You'll need the Coach PIN (it's in the morning word email, or ask the head coach).";
     renderChips();
     renderAttendance();
     renderFlags();
@@ -458,7 +509,8 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     renderBoards();
     renderSessions();
     showTab();
-    if (card.name) renderPlayer(true); // keep an open card up to date
+    if (modal.id === 'pcard' && card.name) renderPlayer(true); // keep an open card up to date
+    if (modal.id === 'cipanel') renderCheckin(true);
   }
 
   function renderChips() {
@@ -603,7 +655,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
   }
 
   /* ---------------------------- player card ---------------------------- */
-  const card = { name: '', opener: null, pushed: false };
+  const card = { name: '' };
   const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -611,28 +663,35 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
   const keyDate = k => { const p = String(k).split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2], 12)); };
   const dayLabel = k => { const d = keyDate(k); return DOW[d.getUTCDay()] + ' ' + MON[d.getUTCMonth()] + ' ' + d.getUTCDate(); };
 
+  // One pop-up at a time (a player card or Check in players). The phone's Back button closes it instead of leaving the page.
+  const modal = { id: '', opener: null, pushed: false };
+  function openModal(id, opener) {
+    if (modal.id && modal.id !== id) hideModal();
+    modal.id = id;
+    modal.opener = opener || null;
+    $(id).hidden = false;
+    document.body.classList.add('noscroll');
+    if (!modal.pushed && history.pushState) { try { history.pushState({ modal: 1 }, ''); modal.pushed = true; } catch (e) { /* fine */ } }
+    try { $(id).querySelector('.pc-x').focus({ preventScroll: true }); } catch (e) { /* old phone */ }
+  }
+  function hideModal() {
+    const id = modal.id;
+    if (!id) return;
+    modal.id = '';
+    if (id === 'pcard') card.name = '';
+    $(id).hidden = true;
+    document.body.classList.remove('noscroll');
+    if (modal.opener && document.body.contains(modal.opener)) { try { modal.opener.focus({ preventScroll: true }); } catch (e) { /* fine */ } }
+    modal.opener = null;
+  }
+  function closeModal() {
+    if (modal.pushed) { modal.pushed = false; history.back(); }
+    hideModal();
+  }
   function openPlayer(name, opener) {
     card.name = name;
-    card.opener = opener || null;
     renderPlayer(false);
-    if (!card.name) return;
-    $('pcard').hidden = false;
-    document.body.classList.add('noscroll');
-    // The phone's Back button closes the card instead of leaving the page.
-    if (!card.pushed && history.pushState) { try { history.pushState({ pcard: 1 }, ''); card.pushed = true; } catch (e) { /* fine */ } }
-    try { $('pc-close').focus({ preventScroll: true }); } catch (e) { /* old phone */ }
-  }
-  function hidePlayer() {
-    card.name = '';
-    if ($('pcard').hidden) return;
-    $('pcard').hidden = true;
-    document.body.classList.remove('noscroll');
-    if (card.opener && document.body.contains(card.opener)) { try { card.opener.focus({ preventScroll: true }); } catch (e) { /* fine */ } }
-    card.opener = null;
-  }
-  function closePlayer() {
-    if (card.pushed) { card.pushed = false; history.back(); }
-    hidePlayer();
+    if (card.name) openModal('pcard', opener);
   }
   function statBox(value, label, cls) {
     const d = el('div', 'stat');
@@ -647,7 +706,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     const find = rows => (rows || []).filter(r => r[1] === name)[0];
     const a = find(data.attendance.rows);
     const m = find(data.maxes.rows);
-    if (!a && !m) { closePlayer(); return; } // not on the active roster any more
+    if (!a && !m) { if (modal.id === 'pcard') closeModal(); card.name = ''; return; } // not on the active roster any more
     const f = find(data.flags.rows);
     const base = a || m;
     $('pc-name').textContent = name;
@@ -762,6 +821,106 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     return wrap;
   }
 
+  /* --------------------- check in a player (no phone) --------------------- */
+  // The coach's private link is the proof, so there's no PIN. The script only accepts active Roster names.
+  const ci = { picked: {}, q: '', date: '', busy: false };
+  const addDays = (k, n) => { const d = keyDate(k); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+  function openCheckin(opener) {
+    const s = data.summary;
+    const today = s.todayKey || '';
+    ci.date = today;
+    ci.picked = {};
+    ci.q = '';
+    $('ci-search').value = '';
+    const di = $('ci-date');
+    di.value = today;
+    di.max = today;
+    di.min = today ? addDays(today, -(s.backdateDays || 60)) : '';
+    setCiMsg('', '');
+    renderCheckin(false);
+    openModal('cipanel', opener);
+  }
+  function setCiMsg(text, cls) {
+    const m = $('ci-msg');
+    m.textContent = text;
+    m.className = 'ci-msg' + (cls ? ' ' + cls : '');
+    m.hidden = !text;
+  }
+  function updateCiButton() {
+    const n = Object.keys(ci.picked).length;
+    const b = $('ci-go');
+    b.disabled = !n || ci.busy;
+    b.textContent = ci.busy ? 'SAVING…' : n ? 'CHECK IN ' + n + (n === 1 ? ' PLAYER' : ' PLAYERS') : 'PICK PLAYERS TO CHECK IN';
+  }
+  function renderCheckin(keepScroll) {
+    if (!data) return;
+    const body = $('ci-body');
+    const top = keepScroll ? body.scrollTop : 0;
+    const today = data.summary.todayKey || '';
+    const isToday = !ci.date || ci.date === today;
+    $('ci-datenote').textContent = isToday ? 'Today' : 'Fixing a past day: ' + dayLabel(ci.date);
+    const inToday = {};
+    (data.summary.inToday || []).forEach(n => { inToday[n] = true; });
+    const list = $('ci-list');
+    clear(list);
+    let shown = 0;
+    byName(data.attendance.rows).forEach(r => {
+      const name = r[1];
+      const done = isToday && !!inToday[name];
+      if (done) delete ci.picked[name];
+      if (ci.q && String(name).toLowerCase().indexOf(ci.q) < 0) return;
+      const row = el('label', 'ci-row' + (done ? ' done' : ci.picked[name] ? ' on' : ''));
+      const box = el('input');
+      box.type = 'checkbox';
+      box.checked = !!ci.picked[name];
+      box.disabled = done || ci.busy;
+      box.addEventListener('change', () => {
+        if (box.checked) ci.picked[name] = true; else delete ci.picked[name];
+        row.classList.toggle('on', box.checked);
+        updateCiButton();
+      });
+      row.appendChild(box);
+      const txt = el('span', 'ci-name');
+      txt.appendChild(el('b', '', name));
+      const sub = posLine(r[0] && r[0] !== 'Other' ? r[0] : '', r[2]);
+      if (sub) txt.appendChild(el('small', '', sub));
+      row.appendChild(txt);
+      if (done) row.appendChild(el('span', 'ci-tag', '✔ in'));
+      list.appendChild(row);
+      shown++;
+    });
+    if (!shown) list.appendChild(el('p', 'empty', data.attendance.rows.length ? 'No players match.' : 'No players yet.'));
+    updateCiButton();
+    body.scrollTop = top;
+  }
+  async function submitCheckin() {
+    const names = Object.keys(ci.picked);
+    if (!names.length || ci.busy || !state.key || !data) return;
+    ci.busy = true;
+    updateCiButton();
+    setCiMsg('', '');
+    let r = null;
+    try { r = await api('coachcheckin', { key: state.key, names: JSON.stringify(names), date: ci.date || '' }); } catch (e) { r = null; }
+    ci.busy = false;
+    if (r && r.error === 'badkey') { linkTurnedOff(r.message); return; }
+    if (!data) return;
+    if (!r) {
+      setCiMsg("Couldn't reach the team sheet. Try again – nobody gets checked in twice.", 'bad');
+    } else if (!r.ok || !Array.isArray(r.added)) {
+      setCiMsg(r.ok ? 'This needs the updated Apps Script. Ask the head coach.' : (r.message || "That didn't work. Try again."), 'bad');
+    } else {
+      ci.picked = {};
+      if (r.today) r.added.forEach(n => { if ((data.summary.inToday = data.summary.inToday || []).indexOf(n) < 0) data.summary.inToday.push(n); });
+      const n = r.added.length;
+      let msg = n ? '✅ Checked in ' + n + (n === 1 ? ' player' : ' players') + ' for ' + r.date + '.' : 'Nobody new to check in.';
+      if (r.already && r.already.length) msg += ' Already checked in: ' + r.already.join(', ') + '.';
+      setCiMsg(msg, n ? 'ok' : '');
+      refresh(true); // new numbers for the dashboard behind
+    }
+    renderCheckin(true);
+  }
+
   function showTab() {
     const tab = TABS.indexOf(state.tab) >= 0 ? state.tab : 'attendance';
     TABS.forEach(name => { $('p-' + name).hidden = name !== tab; });
@@ -781,10 +940,23 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     filter.q = $('search').value.trim().toLowerCase();
     if (data) { renderAttendance(); renderMaxes(); }
   });
-  $('pc-close').addEventListener('click', closePlayer);
-  $('pcard').addEventListener('click', e => { if (e.target === $('pcard')) closePlayer(); }); // tap outside the card
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && card.name) closePlayer(); });
-  window.addEventListener('popstate', () => { if (card.pushed) { card.pushed = false; hidePlayer(); } });
+  Array.prototype.forEach.call(document.querySelectorAll('.pc-back'), bk => {
+    bk.addEventListener('click', e => { if (e.target === bk) closeModal(); }); // tap outside the pop-up
+    bk.querySelector('.pc-x').addEventListener('click', closeModal);
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && modal.id) closeModal(); });
+  window.addEventListener('popstate', () => { if (modal.pushed) { modal.pushed = false; hideModal(); } });
+  $('cibtn').addEventListener('click', () => { if (data) openCheckin($('cibtn')); });
+  $('ci-go').addEventListener('click', submitCheckin);
+  $('ci-search').addEventListener('input', () => { ci.q = $('ci-search').value.trim().toLowerCase(); renderCheckin(false); });
+  $('ci-date').addEventListener('change', () => {
+    const today = (data && data.summary.todayKey) || '';
+    const v = $('ci-date').value;
+    ci.date = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v) && (!today || v <= today) ? v : today;
+    if ($('ci-date').value !== ci.date) $('ci-date').value = ci.date;
+    setCiMsg('', '');
+    renderCheckin(false);
+  });
   $('btn-refresh').addEventListener('click', () => refresh(true));
   $('btn-retry').addEventListener('click', () => refresh(true));
   $('btn-forget').addEventListener('click', () => {
