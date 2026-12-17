@@ -222,9 +222,8 @@
   .lf-row.on { background: rgba(197, 72, 234, .14); }
   .lf-row.bad { background: var(--badbg); }
   .lf-in { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; color: var(--muted); font-weight: 800; }
-  .lf-in input { font: inherit; font-size: 16px; width: 74px; padding: 8px 6px; border: 1px solid #4a2a68; border-radius: 10px;
+  .lf-in input { font: inherit; font-size: 16px; width: 84px; padding: 8px 6px; border: 1px solid #4a2a68; border-radius: 10px;
     background: #0b0512; color: #fff; text-align: center; }
-  .lf-in input.lf-r { width: 46px; }
   .lf-in input::placeholder { color: #6e5a87; }
   .lf-in input:focus { outline: none; border-color: var(--bright); }
   .lf-out { flex: 0 0 100%; text-align: right; font-size: 13px; font-weight: 700; color: #e9ddf6; }
@@ -341,7 +340,7 @@
 <div class="pc-back" id="lfpanel" hidden role="dialog" aria-modal="true" aria-labelledby="lf-title">
   <div class="pc">
     <div class="pc-head">
-      <div><h2 id="lf-title">Enter lifts</h2><div class="muted">Pick the lift, then type each player's weight and reps. Saved as coach-verified.</div></div>
+      <div><h2 id="lf-title">Enter lifts</h2><div class="muted">Pick the lift, then type each player's max in pounds. Saved as coach-verified.</div></div>
       <button class="pc-x" type="button" aria-label="Close">✕</button>
     </div>
     <div class="pc-body" id="lf-body">
@@ -349,7 +348,7 @@
       <div class="chips lf-lifts" id="lf-lifts"></div>
       <input id="lf-search" class="ci-search" type="search" placeholder="Search players" autocomplete="off" autocorrect="off" spellcheck="false">
       <div class="ci-list" id="lf-list"></div>
-      <p class="muted pc-note">Leave reps blank for a 1-rep max. More reps are turned into an estimated max (225 × 5 = 262.5). Typed the wrong number? Delete that row on the Lift Log tab.</p>
+      <p class="muted pc-note">Only players with a number typed in are saved. Typed the wrong number? Delete that row on the Lift Log tab.</p>
     </div>
     <div class="ci-foot">
       <p class="ci-msg" id="lf-msg" hidden></p>
@@ -544,7 +543,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     $('liftbtn').hidden = !liftUrl;
     if (liftUrl) $('liftbtn').href = liftUrl;
     $('liftnote').hidden = !canLF && !liftUrl;
-    $('liftnote').textContent = canLF ? "Max day: pick the lift, then type each player's weight and reps."
+    $('liftnote').textContent = canLF ? "Max day: pick the lift, then type each player's max."
       : 'Opens the Lift / Max Entry form. Type the Coach PIN (in the morning word email) so the lift counts as coach-verified.';
     $('cibtn').hidden = !canCI;
     $('formbtn').hidden = !formUrl;
@@ -831,7 +830,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     return wrap;
   }
 
-  // Best estimated 1-rep max for each lift, +/− since his first test, and his club total.
+  // Best max for each lift, +/− since his first test, and his club total.
   function maxesList(m) {
     const H = data.maxes.headers || [];
     const lifts = [];
@@ -867,7 +866,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     }
     wrap.appendChild(ul);
     if (badge) wrap.appendChild(el('p', 'pc-club', '🏆 ' + badge + ' member'));
-    wrap.appendChild(el('p', 'muted legend', 'Best = best estimated 1-rep max. +/− = best minus his first test.'));
+    wrap.appendChild(el('p', 'muted legend', 'Best = his best max. +/− = best minus his first test.'));
     return wrap;
   }
 
@@ -972,10 +971,10 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
   }
 
   /* ------------------------ enter lifts (max day) ------------------------ */
-  // One lift at a time, many players. Typed numbers stay (per lift) until they're saved, even if the panel is closed.
+  // One lift at a time, many players, one box each: the max (1 rep). Typed numbers stay (per lift) until they're saved,
+  // even if the panel is closed.
   const lf = { lift: '', date: '', q: '', vals: {}, bests: {}, rows: [], busy: false };
   const lbs = n => String(Math.round(n * 10) / 10);
-  const liftEst = (w, r) => (r === 1 ? w : Math.round(w * (1 + r / 30) * 10) / 10); // same as the Sheet (Epley)
 
   // Each player's best for a lift, from the Maxes tab (so it follows "Count Player-Entered Lifts").
   function liftBests(lift) {
@@ -988,20 +987,15 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
   }
   function liftVal(name, lift) {
     const v = (lf.vals[lift || lf.lift] = lf.vals[lift || lf.lift] || {});
-    return (v[name] = v[name] || { w: '', r: '' });
+    return (v[name] = v[name] || { w: '' });
   }
-  // null = nothing typed, {bad: true}, or {w, r, est}
+  // null = nothing typed, {bad: true}, or {w} (the max, to a tenth of a pound)
   function parseEntry(v) {
     const ws = String(v.w).trim();
-    const rs = String(v.r).trim();
-    if (!ws && !rs) return null;
+    if (!ws) return null;
     const w = Number(ws.replace(',', '.'));
-    const r = rs ? Number(rs) : 1;
-    const maxW = data.summary.liftMaxWeight || 1500;
-    const maxR = data.summary.liftMaxReps || 10;
-    if (!ws || !(w >= 1 && w <= maxW) || !(r >= 1 && r <= maxR) || Math.floor(r) !== r) return { bad: true };
-    const wt = Math.round(w * 10) / 10;
-    return { w: wt, r: r, est: liftEst(wt, r) };
+    if (!(w >= 1 && w <= (data.summary.liftMaxWeight || 1500))) return { bad: true };
+    return { w: Math.round(w * 10) / 10 };
   }
   function pendingLifts(lift) {
     const v = lf.vals[lift] || {};
@@ -1010,7 +1004,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     Object.keys(v).forEach(name => {
       const e = parseEntry(v[name]);
       if (!e) return;
-      if (e.bad) bad++; else good.push({ name: name, w: e.w, r: e.r, est: e.est });
+      if (e.bad) bad++; else good.push({ name: name, w: e.w });
     });
     return { good: good, bad: bad };
   }
@@ -1054,7 +1048,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     const b = $('lf-go');
     b.disabled = !n || !!p.bad || lf.busy;
     b.textContent = lf.busy ? 'SAVING…' : p.bad ? 'FIX THE RED ROWS FIRST'
-      : n ? 'SAVE ' + n + ' ' + lf.lift.toUpperCase() + (n === 1 ? ' LIFT' : ' LIFTS') : 'TYPE A WEIGHT TO SAVE';
+      : n ? 'SAVE ' + n + ' ' + lf.lift.toUpperCase() + (n === 1 ? ' MAX' : ' MAXES') : 'TYPE A MAX TO SAVE';
   }
   function paintLiftRow(ref) {
     const best = lf.bests[ref.name];
@@ -1065,13 +1059,13 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     ref.out.hidden = !e;
     if (!e) return;
     if (e.bad) {
-      ref.out.appendChild(el('span', 'chk', 'Check it: 1–' + (data.summary.liftMaxWeight || 1500) + ' lbs, 1–' + (data.summary.liftMaxReps || 10) + ' reps'));
+      ref.out.appendChild(el('span', 'chk', 'Check it: a number from 1 to ' + (data.summary.liftMaxWeight || 1500) + ' lbs'));
       return;
     }
-    ref.out.appendChild(document.createTextNode(e.r > 1 ? '= ' + lbs(e.est) + ' est. max' : lbs(e.est) + ' lbs'));
+    ref.out.appendChild(document.createTextNode(lbs(e.w) + ' lbs'));
     if (!best) ref.out.appendChild(el('span', 'pr', ' · first ' + lf.lift));
-    else if (e.est > best * 1.25) ref.out.appendChild(el('span', 'chk', ' · ⚠️ +' + lbs(e.est - best) + ' over his best. Double-check it.'));
-    else if (e.est > best) ref.out.appendChild(el('span', 'pr', ' · 🔥 PR +' + lbs(e.est - best)));
+    else if (e.w > best * 1.25) ref.out.appendChild(el('span', 'chk', ' · ⚠️ +' + lbs(e.w - best) + ' over his best. Double-check it.'));
+    else if (e.w > best) ref.out.appendChild(el('span', 'pr', ' · 🔥 PR +' + lbs(e.w - best)));
   }
   function renderLifts(keepScroll) {
     if (!data) return;
@@ -1099,44 +1093,33 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
         row.appendChild(txt);
         const box = el('span', 'lf-in');
         const w = el('input', 'lf-w');
-        const rp = el('input', 'lf-r');
-        [[w, 'lbs', 6, 'decimal', 'Weight'], [rp, '1', 2, 'numeric', 'Reps']].forEach(a => {
-          const i = a[0];
-          i.type = 'text';
-          i.placeholder = a[1];
-          i.maxLength = a[2];
-          i.inputMode = a[3];
-          i.autocomplete = 'off';
-          i.setAttribute('enterkeyhint', 'next');
-          i.setAttribute('aria-label', a[4] + ' for ' + name);
-          i.disabled = lf.busy;
-        });
+        w.type = 'text';
+        w.placeholder = 'max';
+        w.maxLength = 6;
+        w.inputMode = 'decimal';
+        w.autocomplete = 'off';
+        w.setAttribute('enterkeyhint', 'next');
+        w.setAttribute('aria-label', lf.lift + ' max for ' + name);
+        w.disabled = lf.busy;
         w.value = v.w;
-        rp.value = v.r;
         box.appendChild(w);
-        box.appendChild(el('span', '', '×'));
-        box.appendChild(rp);
+        box.appendChild(el('span', '', 'lbs'));
         row.appendChild(box);
         const out = el('span', 'lf-out');
         row.appendChild(out);
-        const ref = { name: name, row: row, sub: sub, out: out, w: w, rp: rp, pos: r[0] && r[0] !== 'Other' ? r[0] : '', gr: r[2] };
-        const typed = () => {
-          const cur = liftVal(name);
-          cur.w = w.value;
-          cur.r = rp.value;
+        const ref = { name: name, row: row, sub: sub, out: out, w: w, pos: r[0] && r[0] !== 'Other' ? r[0] : '', gr: r[2] };
+        w.addEventListener('input', () => {
+          liftVal(name).w = w.value;
           paintLiftRow(ref);
           renderLiftChips();
           updateLfButton();
-        };
-        w.addEventListener('input', typed);
-        rp.addEventListener('input', typed);
-        // Enter / Next: weight → reps → the next player's weight
-        w.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); rp.focus(); } });
-        rp.addEventListener('keydown', e => {
+        });
+        // Enter / Next: straight to the next player's box
+        w.addEventListener('keydown', e => {
           if (e.key !== 'Enter') return;
           e.preventDefault();
           const next = lf.rows[lf.rows.indexOf(ref) + 1];
-          if (next) next.w.focus(); else rp.blur();
+          if (next) next.w.focus(); else w.blur();
         });
         lf.rows.push(ref);
         paintLiftRow(ref);
@@ -1159,7 +1142,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     if (!p.good.length || p.bad || lf.busy || !state.key || !data) return;
     const bests = lf.bests;
     lf.busy = true;
-    lf.rows.forEach(ref => { ref.w.disabled = ref.rp.disabled = true; });
+    lf.rows.forEach(ref => { ref.w.disabled = true; });
     renderLiftChips();
     updateLfButton();
     setLfMsg('', '');
@@ -1170,7 +1153,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
       const part = p.good.slice(i, i + 25);
       let r = null;
       try {
-        r = await api('coachlifts', { key: state.key, lift: lift, date: lf.date || '', entries: JSON.stringify(part.map(e => [e.name, e.w, e.r])) });
+        r = await api('coachlifts', { key: state.key, lift: lift, date: lf.date || '', entries: JSON.stringify(part.map(e => [e.name, e.w])) });
       } catch (e) { r = null; }
       if (r && r.error === 'badkey') { lf.busy = false; linkTurnedOff(r.message); return; }
       if (!r) { fail = 'net'; break; }
@@ -1184,7 +1167,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     if (!data) return;
     const vals = lf.vals[lift] || {};
     got.saved.concat(got.already).forEach(name => { delete vals[name]; }); // what's in the Lift Log now; the rest stays typed in
-    const prs = p.good.filter(e => got.saved.indexOf(e.name) >= 0 && bests[e.name] && e.est > bests[e.name]).map(e => e.name);
+    const prs = p.good.filter(e => got.saved.indexOf(e.name) >= 0 && bests[e.name] && e.w > bests[e.name]).map(e => e.name);
     const k = got.saved.length;
     let msg = '';
     let cls = k ? 'ok' : '';
@@ -1193,7 +1176,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
       cls = 'bad';
     } else {
       if (k || got.already.length) {
-        msg = k ? '✅ Saved ' + k + ' ' + lift + (k === 1 ? ' lift' : ' lifts') + ' for ' + day + '.' : 'Nothing new to save.';
+        msg = k ? '✅ Saved ' + k + ' ' + lift + (k === 1 ? ' max' : ' maxes') + ' for ' + day + '.' : 'Nothing new to save.';
         if (prs.length) msg += ' 🔥 New PR' + (prs.length === 1 ? '' : 's') + ': ' + prs.join(', ') + '.';
         if (got.already.length) msg += ' Already saved: ' + got.already.join(', ') + '.';
       }
