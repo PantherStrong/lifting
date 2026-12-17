@@ -214,6 +214,22 @@
   .ci-msg { margin: 0 0 8px; font-size: 15px; font-weight: 800; color: #e9ddf6; }
   .ci-msg.ok { color: var(--ok); }
   .ci-msg.bad { color: var(--bad); }
+
+  /* Enter lifts (max day) */
+  .lf-lifts { margin: 0 0 10px; }
+  .lf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 12px; border-bottom: 1px solid #2a1640; }
+  .lf-row:last-child { border-bottom: 0; }
+  .lf-row.on { background: rgba(197, 72, 234, .14); }
+  .lf-row.bad { background: var(--badbg); }
+  .lf-in { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; color: var(--muted); font-weight: 800; }
+  .lf-in input { font: inherit; font-size: 16px; width: 74px; padding: 8px 6px; border: 1px solid #4a2a68; border-radius: 10px;
+    background: #0b0512; color: #fff; text-align: center; }
+  .lf-in input.lf-r { width: 46px; }
+  .lf-in input::placeholder { color: #6e5a87; }
+  .lf-in input:focus { outline: none; border-color: var(--bright); }
+  .lf-out { flex: 0 0 100%; text-align: right; font-size: 13px; font-weight: 700; color: #e9ddf6; }
+  .lf-out .pr { color: var(--warn); }
+  .lf-out .chk { color: var(--bad); }
 </style>
 </head>
 <body>
@@ -261,8 +277,9 @@
       <button class="formbtn" id="cibtn" type="button">✅ Check in a player (no phone)</button>
       <a class="formbtn" id="formbtn" target="_blank" rel="noopener noreferrer" hidden>✅ Check in a player (no phone)</a>
       <p class="formnote" id="formnote"></p>
+      <button class="formbtn alt" id="lfbtn" type="button" hidden>🏋️ Enter lifts</button>
       <a class="formbtn alt" id="liftbtn" target="_blank" rel="noopener noreferrer" hidden>🏋️ Enter a lift</a>
-      <p class="formnote" id="liftnote" hidden>Opens the Lift / Max Entry form. Type the Coach PIN (in the morning word email) so the lift counts as coach-verified.</p>
+      <p class="formnote" id="liftnote" hidden></p>
     </div>
     <p class="stale" id="stale" hidden></p>
 
@@ -318,6 +335,26 @@
       <button class="pc-x" id="pc-close" type="button" aria-label="Close">✕</button>
     </div>
     <div class="pc-body" id="pc-body"></div>
+  </div>
+</div>
+
+<div class="pc-back" id="lfpanel" hidden role="dialog" aria-modal="true" aria-labelledby="lf-title">
+  <div class="pc">
+    <div class="pc-head">
+      <div><h2 id="lf-title">Enter lifts</h2><div class="muted">Pick the lift, then type each player's weight and reps. Saved as coach-verified.</div></div>
+      <button class="pc-x" type="button" aria-label="Close">✕</button>
+    </div>
+    <div class="pc-body" id="lf-body">
+      <div class="ci-date"><label for="lf-date">Day</label><input type="date" id="lf-date"><span class="muted" id="lf-datenote"></span></div>
+      <div class="chips lf-lifts" id="lf-lifts"></div>
+      <input id="lf-search" class="ci-search" type="search" placeholder="Search players" autocomplete="off" autocorrect="off" spellcheck="false">
+      <div class="ci-list" id="lf-list"></div>
+      <p class="muted pc-note">Leave reps blank for a 1-rep max. More reps are turned into an estimated max (225 × 5 = 262.5). Typed the wrong number? Delete that row on the Lift Log tab.</p>
+    </div>
+    <div class="ci-foot">
+      <p class="ci-msg" id="lf-msg" hidden></p>
+      <button class="btn" id="lf-go" type="button" disabled>TYPE A WEIGHT TO SAVE</button>
+    </div>
   </div>
 </div>
 
@@ -499,11 +536,16 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     // "Check in a player" is built in (no PIN). Only an Apps Script from before that still sends the old form link.
     const canCI = !!s.canCheckIn;
     const formUrl = !canCI && /^https:\/\/\S+$/.test(s.coachFormUrl || '') ? s.coachFormUrl : '';
-    const liftUrl = /^https:\/\/\S+$/.test(s.liftFormUrl || '') ? s.liftFormUrl : '';
-    $('formwrap').hidden = !canCI && !formUrl && !liftUrl;
+    // "Enter lifts" is built in too. Only an Apps Script from before that sends the Lift form link instead.
+    const canLF = !!s.canEnterLifts;
+    const liftUrl = !canLF && /^https:\/\/\S+$/.test(s.liftFormUrl || '') ? s.liftFormUrl : '';
+    $('formwrap').hidden = !canCI && !formUrl && !canLF && !liftUrl;
+    $('lfbtn').hidden = !canLF;
     $('liftbtn').hidden = !liftUrl;
-    $('liftnote').hidden = !liftUrl;
     if (liftUrl) $('liftbtn').href = liftUrl;
+    $('liftnote').hidden = !canLF && !liftUrl;
+    $('liftnote').textContent = canLF ? "Max day: pick the lift, then type each player's weight and reps."
+      : 'Opens the Lift / Max Entry form. Type the Coach PIN (in the morning word email) so the lift counts as coach-verified.';
     $('cibtn').hidden = !canCI;
     $('formbtn').hidden = !formUrl;
     if (formUrl) $('formbtn').href = formUrl;
@@ -518,6 +560,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     showTab();
     if (modal.id === 'pcard' && card.name) renderPlayer(true); // keep an open card up to date
     if (modal.id === 'cipanel') renderCheckin(true);
+    if (modal.id === 'lfpanel') refreshLiftBests(); // new bests, without wiping what's being typed
   }
 
   function renderChips() {
@@ -928,6 +971,243 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     renderCheckin(true);
   }
 
+  /* ------------------------ enter lifts (max day) ------------------------ */
+  // One lift at a time, many players. Typed numbers stay (per lift) until they're saved, even if the panel is closed.
+  const lf = { lift: '', date: '', q: '', vals: {}, bests: {}, rows: [], busy: false };
+  const lbs = n => String(Math.round(n * 10) / 10);
+  const liftEst = (w, r) => (r === 1 ? w : Math.round(w * (1 + r / 30) * 10) / 10); // same as the Sheet (Epley)
+
+  // Each player's best for a lift, from the Maxes tab (so it follows "Count Player-Entered Lifts").
+  function liftBests(lift) {
+    const out = {};
+    const H = (data.maxes && data.maxes.headers) || [];
+    const i = H.findIndex((h, j) => j >= 3 && String(h).toLowerCase() === String(lift).toLowerCase());
+    if (i < 0) return out;
+    (data.maxes.rows || []).forEach(r => { const v = num(r[i]); if (v !== null && v > 0) out[r[1]] = v; });
+    return out;
+  }
+  function liftVal(name, lift) {
+    const v = (lf.vals[lift || lf.lift] = lf.vals[lift || lf.lift] || {});
+    return (v[name] = v[name] || { w: '', r: '' });
+  }
+  // null = nothing typed, {bad: true}, or {w, r, est}
+  function parseEntry(v) {
+    const ws = String(v.w).trim();
+    const rs = String(v.r).trim();
+    if (!ws && !rs) return null;
+    const w = Number(ws.replace(',', '.'));
+    const r = rs ? Number(rs) : 1;
+    const maxW = data.summary.liftMaxWeight || 1500;
+    const maxR = data.summary.liftMaxReps || 10;
+    if (!ws || !(w >= 1 && w <= maxW) || !(r >= 1 && r <= maxR) || Math.floor(r) !== r) return { bad: true };
+    const wt = Math.round(w * 10) / 10;
+    return { w: wt, r: r, est: liftEst(wt, r) };
+  }
+  function pendingLifts(lift) {
+    const v = lf.vals[lift] || {};
+    const good = [];
+    let bad = 0;
+    Object.keys(v).forEach(name => {
+      const e = parseEntry(v[name]);
+      if (!e) return;
+      if (e.bad) bad++; else good.push({ name: name, w: e.w, r: e.r, est: e.est });
+    });
+    return { good: good, bad: bad };
+  }
+  function setLfMsg(text, cls) {
+    const m = $('lf-msg');
+    m.textContent = text;
+    m.className = 'ci-msg' + (cls ? ' ' + cls : '');
+    m.hidden = !text;
+  }
+  function openLifts(opener) {
+    const s = data.summary;
+    const today = s.todayKey || '';
+    const lifts = s.lifts || [];
+    if (lifts.indexOf(lf.lift) < 0) lf.lift = lifts[0] || '';
+    lf.date = today;
+    lf.q = '';
+    $('lf-search').value = '';
+    const di = $('lf-date');
+    di.value = today;
+    di.max = today;
+    di.min = today ? addDays(today, -(s.backdateDays || 60)) : '';
+    setLfMsg('', '');
+    renderLifts(false);
+    openModal('lfpanel', opener);
+  }
+  function renderLiftChips() {
+    const box = $('lf-lifts');
+    clear(box);
+    (data.summary.lifts || []).forEach(l => {
+      const n = pendingLifts(l).good.length;
+      const b = el('button', 'chip' + (l === lf.lift ? ' on' : ''), n ? l + ' · ' + n : l);
+      b.type = 'button';
+      b.disabled = lf.busy;
+      b.addEventListener('click', () => { if (l === lf.lift) return; lf.lift = l; setLfMsg('', ''); renderLifts(false); });
+      box.appendChild(b);
+    });
+  }
+  function updateLfButton() {
+    const p = pendingLifts(lf.lift);
+    const n = p.good.length;
+    const b = $('lf-go');
+    b.disabled = !n || !!p.bad || lf.busy;
+    b.textContent = lf.busy ? 'SAVING…' : p.bad ? 'FIX THE RED ROWS FIRST'
+      : n ? 'SAVE ' + n + ' ' + lf.lift.toUpperCase() + (n === 1 ? ' LIFT' : ' LIFTS') : 'TYPE A WEIGHT TO SAVE';
+  }
+  function paintLiftRow(ref) {
+    const best = lf.bests[ref.name];
+    ref.sub.textContent = [posLine(ref.pos, ref.gr), best ? 'best ' + lbs(best) : ''].filter(Boolean).join(' · ');
+    const e = parseEntry(liftVal(ref.name));
+    ref.row.className = 'lf-row' + (!e ? '' : e.bad ? ' bad' : ' on');
+    clear(ref.out);
+    ref.out.hidden = !e;
+    if (!e) return;
+    if (e.bad) {
+      ref.out.appendChild(el('span', 'chk', 'Check it: 1–' + (data.summary.liftMaxWeight || 1500) + ' lbs, 1–' + (data.summary.liftMaxReps || 10) + ' reps'));
+      return;
+    }
+    ref.out.appendChild(document.createTextNode(e.r > 1 ? '= ' + lbs(e.est) + ' est. max' : lbs(e.est) + ' lbs'));
+    if (!best) ref.out.appendChild(el('span', 'pr', ' · first ' + lf.lift));
+    else if (e.est > best * 1.25) ref.out.appendChild(el('span', 'chk', ' · ⚠️ +' + lbs(e.est - best) + ' over his best. Double-check it.'));
+    else if (e.est > best) ref.out.appendChild(el('span', 'pr', ' · 🔥 PR +' + lbs(e.est - best)));
+  }
+  function renderLifts(keepScroll) {
+    if (!data) return;
+    const body = $('lf-body');
+    const top = keepScroll ? body.scrollTop : 0;
+    const today = data.summary.todayKey || '';
+    $('lf-datenote').textContent = !lf.date || lf.date === today ? 'Today' : 'Past day: ' + dayLabel(lf.date);
+    renderLiftChips();
+    lf.bests = lf.lift ? liftBests(lf.lift) : {};
+    lf.rows = [];
+    const list = $('lf-list');
+    clear(list);
+    if (!lf.lift) {
+      list.appendChild(el('p', 'empty', 'No lifts on Settings → Lifts yet.'));
+    } else {
+      byName(data.attendance.rows).forEach(r => {
+        const name = r[1];
+        if (lf.q && String(name).toLowerCase().indexOf(lf.q) < 0) return;
+        const v = liftVal(name);
+        const row = el('div', 'lf-row');
+        const txt = el('span', 'ci-name');
+        txt.appendChild(el('b', '', name));
+        const sub = el('small', '');
+        txt.appendChild(sub);
+        row.appendChild(txt);
+        const box = el('span', 'lf-in');
+        const w = el('input', 'lf-w');
+        const rp = el('input', 'lf-r');
+        [[w, 'lbs', 6, 'decimal', 'Weight'], [rp, '1', 2, 'numeric', 'Reps']].forEach(a => {
+          const i = a[0];
+          i.type = 'text';
+          i.placeholder = a[1];
+          i.maxLength = a[2];
+          i.inputMode = a[3];
+          i.autocomplete = 'off';
+          i.setAttribute('enterkeyhint', 'next');
+          i.setAttribute('aria-label', a[4] + ' for ' + name);
+          i.disabled = lf.busy;
+        });
+        w.value = v.w;
+        rp.value = v.r;
+        box.appendChild(w);
+        box.appendChild(el('span', '', '×'));
+        box.appendChild(rp);
+        row.appendChild(box);
+        const out = el('span', 'lf-out');
+        row.appendChild(out);
+        const ref = { name: name, row: row, sub: sub, out: out, w: w, rp: rp, pos: r[0] && r[0] !== 'Other' ? r[0] : '', gr: r[2] };
+        const typed = () => {
+          const cur = liftVal(name);
+          cur.w = w.value;
+          cur.r = rp.value;
+          paintLiftRow(ref);
+          renderLiftChips();
+          updateLfButton();
+        };
+        w.addEventListener('input', typed);
+        rp.addEventListener('input', typed);
+        // Enter / Next: weight → reps → the next player's weight
+        w.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); rp.focus(); } });
+        rp.addEventListener('keydown', e => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          const next = lf.rows[lf.rows.indexOf(ref) + 1];
+          if (next) next.w.focus(); else rp.blur();
+        });
+        lf.rows.push(ref);
+        paintLiftRow(ref);
+        list.appendChild(row);
+      });
+      if (!lf.rows.length) list.appendChild(el('p', 'empty', data.attendance.rows.length ? 'No players match.' : 'No players yet.'));
+    }
+    updateLfButton();
+    body.scrollTop = top;
+  }
+  function refreshLiftBests() {
+    if (!data || !lf.lift) return;
+    lf.bests = liftBests(lf.lift);
+    lf.rows.forEach(paintLiftRow);
+    updateLfButton();
+  }
+  async function submitLifts() {
+    const lift = lf.lift;
+    const p = pendingLifts(lift);
+    if (!p.good.length || p.bad || lf.busy || !state.key || !data) return;
+    const bests = lf.bests;
+    lf.busy = true;
+    lf.rows.forEach(ref => { ref.w.disabled = ref.rp.disabled = true; });
+    renderLiftChips();
+    updateLfButton();
+    setLfMsg('', '');
+    const got = { saved: [], already: [], invalid: [] };
+    let day = '';
+    let fail = '';
+    for (let i = 0; i < p.good.length; i += 25) { // a few at a time, so the web address never gets too long
+      const part = p.good.slice(i, i + 25);
+      let r = null;
+      try {
+        r = await api('coachlifts', { key: state.key, lift: lift, date: lf.date || '', entries: JSON.stringify(part.map(e => [e.name, e.w, e.r])) });
+      } catch (e) { r = null; }
+      if (r && r.error === 'badkey') { lf.busy = false; linkTurnedOff(r.message); return; }
+      if (!r) { fail = 'net'; break; }
+      if (!r.ok || !Array.isArray(r.saved)) { fail = r.ok ? 'old' : (r.message || "That didn't work. Try again."); break; }
+      day = r.date;
+      got.saved = got.saved.concat(r.saved);
+      got.already = got.already.concat(r.already || []);
+      got.invalid = got.invalid.concat(r.invalid || []);
+    }
+    lf.busy = false;
+    if (!data) return;
+    const vals = lf.vals[lift] || {};
+    got.saved.concat(got.already).forEach(name => { delete vals[name]; }); // what's in the Lift Log now; the rest stays typed in
+    const prs = p.good.filter(e => got.saved.indexOf(e.name) >= 0 && bests[e.name] && e.est > bests[e.name]).map(e => e.name);
+    const k = got.saved.length;
+    let msg = '';
+    let cls = k ? 'ok' : '';
+    if (fail === 'old') {
+      msg = 'This needs the updated Apps Script. Ask the head coach.';
+      cls = 'bad';
+    } else {
+      if (k || got.already.length) {
+        msg = k ? '✅ Saved ' + k + ' ' + lift + (k === 1 ? ' lift' : ' lifts') + ' for ' + day + '.' : 'Nothing new to save.';
+        if (prs.length) msg += ' 🔥 New PR' + (prs.length === 1 ? '' : 's') + ': ' + prs.join(', ') + '.';
+        if (got.already.length) msg += ' Already saved: ' + got.already.join(', ') + '.';
+      }
+      if (got.invalid.length) { msg += ' Not saved, check the numbers: ' + got.invalid.join(', ') + '.'; cls = 'bad'; }
+      if (fail === 'net') {
+        msg += (msg ? ' ' : '') + "Couldn't reach the team sheet" + (k ? ' for the rest' : '') + '. Tap Save again – nothing is saved twice.';
+        cls = 'bad';
+      } else if (fail) { msg += (msg ? ' ' : '') + fail; cls = 'bad'; }
+    }
+    setLfMsg(msg.trim(), cls);
+    renderLifts(true);
+    if (k) refresh(true); // new bests, Maxes and Leaderboard
+  }
+
   function showTab() {
     const tab = TABS.indexOf(state.tab) >= 0 ? state.tab : 'attendance';
     TABS.forEach(name => { $('p-' + name).hidden = name !== tab; });
@@ -955,6 +1235,17 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
   window.addEventListener('popstate', () => { if (modal.pushed) { modal.pushed = false; hideModal(); } });
   $('cibtn').addEventListener('click', () => { if (data) openCheckin($('cibtn')); });
   $('ci-go').addEventListener('click', submitCheckin);
+  $('lfbtn').addEventListener('click', () => { if (data) openLifts($('lfbtn')); });
+  $('lf-go').addEventListener('click', submitLifts);
+  $('lf-search').addEventListener('input', () => { lf.q = $('lf-search').value.trim().toLowerCase(); renderLifts(false); });
+  $('lf-date').addEventListener('change', () => {
+    const today = (data && data.summary.todayKey) || '';
+    const v = $('lf-date').value;
+    lf.date = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v) && (!today || v <= today) ? v : today;
+    if ($('lf-date').value !== lf.date) $('lf-date').value = lf.date;
+    setLfMsg('', '');
+    renderLifts(true);
+  });
   $('ci-search').addEventListener('input', () => { ci.q = $('ci-search').value.trim().toLowerCase(); renderCheckin(false); });
   $('ci-date').addEventListener('change', () => {
     const today = (data && data.summary.todayKey) || '';
