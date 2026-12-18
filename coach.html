@@ -182,6 +182,7 @@
   .hist .when { color: #fff; }
   .hist .how { font-weight: 800; text-align: right; }
   .hist .how.coach { color: #86efac; }
+  .hist .how.extra { color: #c4b5fd; }
   .mxl li { display: grid; grid-template-columns: 1fr 64px 64px; gap: 8px; }
   .mxl li.hd { background: var(--card2); color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .5px; padding: 6px 12px; }
   .mxl .val, .mxl .chg { text-align: right; }
@@ -214,6 +215,11 @@
   .ci-msg { margin: 0 0 8px; font-size: 15px; font-weight: 800; color: #e9ddf6; }
   .ci-msg.ok { color: var(--ok); }
   .ci-msg.bad { color: var(--bad); }
+  .ci-off { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--warnbg); border: 1px solid #7a5a12;
+    color: #fde68a; font-size: 14px; line-height: 1.4; }
+  .ci-off p { margin: 0 0 8px; }
+  .ci-mk { display: flex; align-items: center; gap: 10px; font-weight: 800; color: #fff; cursor: pointer; }
+  .ci-mk input { flex: 0 0 auto; width: 22px; height: 22px; margin: 0; accent-color: var(--bright); }
 
   /* Enter lifts (max day) */
   .lf-lifts { margin: 0 0 10px; }
@@ -316,7 +322,7 @@
 
     <section class="panel" id="p-sessions" hidden>
       <div class="tablewrap"><table id="t-ses"></table></div>
-      <p class="muted legend">A day only counts as a session when enough players check in (Settings tab), so a stray test check-in doesn't count against anyone.</p>
+      <p class="muted legend">A day only counts as a session when enough players check in (Settings tab), so a stray test check-in doesn't count against anyone. Extra day = a coach checked players in on a day with no lifting on the schedule: it never counts as a session.</p>
     </section>
 
     <div class="dashfoot">
@@ -365,6 +371,10 @@
     </div>
     <div class="pc-body" id="ci-body">
       <div class="ci-date"><label for="ci-date">Day</label><input type="date" id="ci-date"><span class="muted" id="ci-datenote"></span></div>
+      <div class="ci-off" id="ci-off" hidden>
+        <p id="ci-offtext"></p>
+        <label class="ci-mk"><input type="checkbox" id="ci-makeup"> It was a make-up day: count it as a session</label>
+      </div>
       <input id="ci-search" class="ci-search" type="search" placeholder="Search players" autocomplete="off" autocorrect="off" spellcheck="false">
       <div class="ci-list" id="ci-list"></div>
     </div>
@@ -696,7 +706,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
       tr.appendChild(el('td', '', r[0]));
       tr.appendChild(el('td', 'num', r[1]));
       const yes = /^y/i.test(r[2]);
-      tr.appendChild(el('td', 'num ' + (yes ? 'hit' : 'miss'), yes ? '✔ Yes' : 'No'));
+      tr.appendChild(el('td', 'num ' + (yes ? 'hit' : 'miss'), yes ? '✔ Yes' : /extra/i.test(r[2]) ? 'No · extra day' : 'No'));
       tbody.appendChild(tr);
     });
     if (!s.rows.length) emptyRow(tbody, 'No check-ins yet this season.', 3);
@@ -781,33 +791,40 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
   }
 
   // Every session that counts for him, newest first: ✔ how he checked in (and when), or ✗ missed.
+  // Extra days (a coach checked him in with no lifting that day) are in the list too, but count for nothing.
   function historyList(name, a) {
     const wrap = el('div');
     const h = data.history;
     const mine = h && h.players && h.players[name];
     if (!mine || !Array.isArray(mine.marks) || !Array.isArray(h.days)) return lastTen(wrap, a);
     if (mine.since) wrap.appendChild(el('p', 'muted pc-note', 'Counts from ' + dayLabel(mine.since) + '. Sessions before that don\'t count.'));
-    if (!mine.marks.length) { wrap.appendChild(el('p', 'muted pc-note', 'No sessions yet.')); return wrap; }
+    const extra = Array.isArray(mine.extra) ? mine.extra : [];
+    if (!mine.marks.length) wrap.appendChild(el('p', 'muted pc-note', 'No sessions yet.'));
+    if (!mine.marks.length && !extra.length) return wrap;
+    const items = mine.marks.map((mk, i) => ({ k: h.days[i], mk: String(mk || '') })).filter(x => x.k)
+      .concat(extra.map(k => ({ k: String(k), extra: true })))
+      .sort((x, y) => (x.k < y.k ? 1 : x.k > y.k ? -1 : 0));
     const ul = el('ul', 'hist');
     let month = '';
-    mine.marks.forEach((mk, i) => {
-      const k = h.days[i];
-      if (!k) return;
+    items.forEach(x => {
+      const k = x.k;
       const d = keyDate(k);
       const mo = MONTH[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
       if (mo !== month) { ul.appendChild(el('li', 'mo', mo)); month = mo; }
       const li = el('li');
       li.appendChild(el('span', 'when', dayLabel(k)));
-      const mark = String(mk || '');
+      const mark = x.mk || '';
       const time = mark.slice(1);
       let text = '✗ Missed';
       let cls = 'bad';
-      if (mark.charAt(0) === 'P') { text = '✔ Phone' + (time ? ' · ' + time : ''); cls = 'good'; }
+      if (x.extra) { text = '➕ Extra day'; cls = 'extra'; }
+      else if (mark.charAt(0) === 'P') { text = '✔ Phone' + (time ? ' · ' + time : ''); cls = 'good'; }
       else if (mark) { text = '✔ Coach' + (time ? ' · ' + time : ' · added later'); cls = 'good coach'; }
       li.appendChild(el('span', 'how ' + cls, text));
       ul.appendChild(li);
     });
     wrap.appendChild(ul);
+    if (extra.length) wrap.appendChild(el('p', 'muted legend', 'Extra day = a coach checked him in on a day with no lifting. It doesn\'t count for or against his attendance.'));
     return wrap;
   }
 
@@ -872,7 +889,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
 
   /* --------------------- check in a player (no phone) --------------------- */
   // The coach's private link is the proof, so there's no PIN. The script only accepts active Roster names.
-  const ci = { picked: {}, q: '', date: '', busy: false };
+  const ci = { picked: {}, q: '', date: '', busy: false, makeup: false };
   const addDays = (k, n) => { const d = keyDate(k); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
   function openCheckin(opener) {
@@ -881,6 +898,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     ci.date = today;
     ci.picked = {};
     ci.q = '';
+    ci.makeup = false;
     $('ci-search').value = '';
     const di = $('ci-date');
     di.value = today;
@@ -899,8 +917,21 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
   function updateCiButton() {
     const n = Object.keys(ci.picked).length;
     const b = $('ci-go');
-    b.disabled = !n || ci.busy;
-    b.textContent = ci.busy ? 'SAVING…' : n ? 'CHECK IN ' + n + (n === 1 ? ' PLAYER' : ' PLAYERS') : 'PICK PLAYERS TO CHECK IN';
+    b.disabled = (!n && !ci.makeup) || ci.busy;
+    $('ci-makeup').disabled = ci.busy;
+    b.textContent = ci.busy ? 'SAVING…' : n ? 'CHECK IN ' + n + (n === 1 ? ' PLAYER' : ' PLAYERS')
+      : ci.makeup ? 'COUNT IT AS A MAKE-UP DAY' : 'PICK PLAYERS TO CHECK IN';
+  }
+  // A day with no hours on Settings → LIFTING SCHEDULE that check-in wasn't opened for (and no check-in
+  // that counts yet): the script saves coach check-ins as an extra day, which never counts as a session.
+  function ciOffDay() {
+    const s = data.summary;
+    if (!Array.isArray(s.liftDays)) return false; // older Apps Script: no extra days
+    const k = ci.date || s.todayKey || '';
+    if (!k) return false;
+    if (s.liftDays.indexOf(DOW[keyDate(k).getUTCDay()]) >= 0) return false;
+    if (k === s.todayKey && s.modeOpen) return false;
+    return (s.realDays || []).indexOf(k) < 0;
   }
   function renderCheckin(keepScroll) {
     if (!data) return;
@@ -909,6 +940,15 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     const today = data.summary.todayKey || '';
     const isToday = !ci.date || ci.date === today;
     $('ci-datenote').textContent = isToday ? 'Today' : 'Fixing a past day: ' + dayLabel(ci.date);
+    const off = ciOffDay();
+    if (!off) ci.makeup = false;
+    $('ci-off').hidden = !off;
+    if (off) {
+      const day = DOW[keyDate(ci.date || today).getUTCDay()];
+      $('ci-offtext').textContent = (isToday ? 'Today (' + day + ') isn\'t' : day + ' wasn\'t') + ' a lifting day, so these check-ins are saved as an ' +
+        'extra day. It won\'t count as a session, so nobody gets a missed day.';
+      $('ci-makeup').checked = ci.makeup;
+    }
     const inToday = {};
     (data.summary.inToday || []).forEach(n => { inToday[n] = true; });
     const list = $('ci-list');
@@ -945,12 +985,16 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
   }
   async function submitCheckin() {
     const names = Object.keys(ci.picked);
-    if (!names.length || ci.busy || !state.key || !data) return;
+    const makeup = !!(data && ci.makeup && ciOffDay());
+    if ((!names.length && !makeup) || ci.busy || !state.key || !data) return;
+    const dayKey = ci.date || data.summary.todayKey || '';
     ci.busy = true;
     updateCiButton();
     setCiMsg('', '');
     let r = null;
-    try { r = await api('coachcheckin', { key: state.key, names: JSON.stringify(names), date: ci.date || '' }); } catch (e) { r = null; }
+    const q = { key: state.key, names: JSON.stringify(names), date: ci.date || '' };
+    if (makeup) q.makeup = '1';
+    try { r = await api('coachcheckin', q); } catch (e) { r = null; }
     ci.busy = false;
     if (r && r.error === 'badkey') { linkTurnedOff(r.message); return; }
     if (!data) return;
@@ -962,9 +1006,16 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
       ci.picked = {};
       if (r.today) r.added.forEach(n => { if ((data.summary.inToday = data.summary.inToday || []).indexOf(n) < 0) data.summary.inToday.push(n); });
       const n = r.added.length;
-      let msg = n ? '✅ Checked in ' + n + (n === 1 ? ' player' : ' players') + ' for ' + r.date + '.' : 'Nobody new to check in.';
+      const counted = r.extra === false && (n > 0 || r.madeMakeup > 0); // the day counts as a lifting day now
+      if (counted && dayKey && Array.isArray(data.summary.realDays) && data.summary.realDays.indexOf(dayKey) < 0) data.summary.realDays.push(dayKey);
+      if (counted) ci.makeup = false;
+      const parts = [];
+      if (n) parts.push('✅ Checked in ' + n + (n === 1 ? ' player' : ' players') + ' for ' + r.date + (r.extra ? ' as an extra day (not a session).' : '.'));
+      if (makeup && counted) parts.push((n ? '' : '✅ ') + r.date + ' counts as a make-up day now.');
+      if (!parts.length) parts.push(makeup && !(r.already && r.already.length) ? 'Nobody is checked in for ' + r.date + ' yet. Pick the players who were there.' : 'Nobody new to check in.');
+      let msg = parts.join(' ');
       if (r.already && r.already.length) msg += ' Already checked in: ' + r.already.join(', ') + '.';
-      setCiMsg(msg, n ? 'ok' : '');
+      setCiMsg(msg, n || counted ? 'ok' : '');
       refresh(true); // new numbers for the dashboard behind
     }
     renderCheckin(true);
@@ -1230,11 +1281,13 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwwfryltb43jtc6xeKyua8C
     renderLifts(true);
   });
   $('ci-search').addEventListener('input', () => { ci.q = $('ci-search').value.trim().toLowerCase(); renderCheckin(false); });
+  $('ci-makeup').addEventListener('change', () => { ci.makeup = $('ci-makeup').checked; setCiMsg('', ''); updateCiButton(); });
   $('ci-date').addEventListener('change', () => {
     const today = (data && data.summary.todayKey) || '';
     const v = $('ci-date').value;
     ci.date = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v) && (!today || v <= today) ? v : today;
     if ($('ci-date').value !== ci.date) $('ci-date').value = ci.date;
+    ci.makeup = false;
     setCiMsg('', '');
     renderCheckin(false);
   });
